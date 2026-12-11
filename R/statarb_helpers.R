@@ -401,3 +401,46 @@ commissions_ib_fixed <- list(
   min_dollars_per_order = 1.0,
   dollars_per_share = 0.005
 )
+
+#' Broker commission plus pass-through fees charged per share
+#'
+#' `rsims::us_tiered_commission()` models the broker's own commission: a rate
+#' per share with a per-order minimum and a percentage cap. Exchange fees (the
+#' closing auction, for one), regulatory fees and clearing fees are billed on
+#' top of that, and the broker's minimum does not absorb them. Folding them into
+#' `dollars_per_share` loses them on every order that sits at the minimum, which
+#' for a small sleeve is most orders. This charges them separately.
+#'
+#' A drop-in `commission_fun` for `rsims::min_commission_backtest()`, which
+#' passes any extra named argument straight through:
+#'
+#'   min_commission_backtest(..., commission_fun = us_tiered_commission_plus_fees,
+#'     max_pct_per_order = 0.01, min_dollars_per_order = 0.35,
+#'     dollars_per_share = 0.0015, extra_dollars_per_share = 0.003)
+#'
+#' With `extra_dollars_per_share = 0` it returns exactly what
+#' `rsims::us_tiered_commission()` returns.
+#'
+#' The fees are charged on actual shares, counted at the unadjusted price the
+#' same way the commission is. One flat rate on buys and sells alike is an
+#' approximation: some fees fall on sells only, and some are set on trade value
+#' rather than share count.
+#'
+#' @param shares_traded,prices,unadjprices,max_pct_per_order,min_dollars_per_order,dollars_per_share
+#'   As for `rsims::us_tiered_commission()`.
+#' @param extra_dollars_per_share Pass-through fees in dollars per share traded
+#'   (0.003 is 0.3 cents). Not subject to the minimum or the cap.
+us_tiered_commission_plus_fees <- function(shares_traded, prices, unadjprices,
+                                           max_pct_per_order, min_dollars_per_order,
+                                           dollars_per_share, extra_dollars_per_share = 0) {
+  if (!is.numeric(extra_dollars_per_share) || length(extra_dollars_per_share) != 1 ||
+      is.na(extra_dollars_per_share) || extra_dollars_per_share < 0)
+    stop("extra_dollars_per_share must be a single non-negative number, in dollars per share")
+
+  commission <- rsims::us_tiered_commission(
+    shares_traded, prices, unadjprices,
+    max_pct_per_order, min_dollars_per_order, dollars_per_share
+  )
+  actual_shares <- abs(shares_traded * prices) / unadjprices
+  commission + actual_shares * extra_dollars_per_share
+}

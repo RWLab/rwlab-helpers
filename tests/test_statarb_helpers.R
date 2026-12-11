@@ -108,5 +108,53 @@ check("rwrtools_uses_api_key: 1.0.0 and later use the API key", {
   expect_equal(rwrtools_uses_api_key("1.2.3"), TRUE)
 })
 
+# ── us_tiered_commission_plus_fees(): pass-through fees on top of the broker's commission ──
+ib <- list(max_pct_per_order = 0.01, min_dollars_per_order = 0.35, dollars_per_share = 0.0015)
+plus_fees <- function(shares, prices, unadj, extra) us_tiered_commission_plus_fees(
+  shares, prices, unadj, ib$max_pct_per_order, ib$min_dollars_per_order, ib$dollars_per_share,
+  extra_dollars_per_share = extra)
+
+check("plus_fees: zero extra fees reproduces rsims::us_tiered_commission exactly", {
+  shares <- c(10, -500, 0, 3000); px <- c(100, 50, 20, 5); un <- c(100, 100, 20, 5)
+  expect_equal(plus_fees(shares, px, un, 0),
+               rsims::us_tiered_commission(shares, px, un, 0.01, 0.35, 0.0015))
+})
+
+check("plus_fees: the default is no extra fees", {
+  expect_equal(us_tiered_commission_plus_fees(10, 100, 100, 0.01, 0.35, 0.0015), 0.35)
+})
+
+check("plus_fees: an order at the broker minimum pays the minimum plus the fees, not the minimum alone", {
+  # 10 shares: commission 1.5c is lifted to the 35c minimum; fees add 10 x 0.3c
+  expect_equal(plus_fees(10, 100, 100, 0.003), 0.35 + 10 * 0.003)
+})
+
+check("plus_fees: an order above the minimum pays both rates per share", {
+  expect_equal(plus_fees(1000, 100, 100, 0.003), 1000 * (0.0015 + 0.003))
+})
+
+check("plus_fees: sells are charged like buys", {
+  expect_equal(plus_fees(-1000, 100, 100, 0.003), plus_fees(1000, 100, 100, 0.003))
+})
+
+check("plus_fees: no trade, no charge", {
+  expect_equal(plus_fees(0, 100, 100, 0.003), 0)
+})
+
+check("plus_fees: fees are charged on actual shares, counted at the unadjusted price", {
+  # 100 split-adjusted shares at $50 are 50 real shares at $100
+  expect_equal(plus_fees(100, 50, 100, 0.003), 0.35 + 50 * 0.003)
+})
+
+check("plus_fees: the broker's percentage cap does not cap the fees", {
+  # 1000 shares at $0.10: commission capped at 1% of $100 = $1, floor not binding
+  expect_equal(plus_fees(1000, 0.1, 0.1, 0.003), 1 + 1000 * 0.003)
+})
+
+check("plus_fees: a negative fee is an error", {
+  res <- tryCatch({ plus_fees(10, 100, 100, -0.001); "no error" }, error = function(e) "error")
+  expect_equal(res, "error")
+})
+
 cat(sprintf("\n%d passed, %d failed\n", n_pass, n_fail))
 if (n_fail > 0) quit(status = 1)
