@@ -98,5 +98,15 @@ check("hold_state: a duplicated calendar date is an error, not silently duplicat
   expect_equal(res, "error")
 })
 
+# ── rwrtools_uses_api_key(): which auth the installed rwRtools needs ───────
+check("rwrtools_uses_api_key: 0.1.x releases use Google auth", {
+  expect_equal(rwrtools_uses_api_key("0.1.14"), FALSE)
+  expect_equal(rwrtools_uses_api_key("0.1.12"), FALSE)
+})
+check("rwrtools_uses_api_key: 1.0.0 and later use the API key", {
+  expect_equal(rwrtools_uses_api_key("1.0.0"), TRUE)
+  expect_equal(rwrtools_uses_api_key("1.2.3"), TRUE)
+})
+
 cat(sprintf("\n%d passed, %d failed\n", n_pass, n_fail))
 if (n_fail > 0) quit(status = 1)

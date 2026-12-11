@@ -45,10 +45,23 @@ process_raw_spreads <- function(raw_df) {
   df
 }
 
-#' Load all stat-arb datasets from GCS
+#' Does the installed rwRtools authenticate by API key?
+#'
+#' rwRtools 1.0 replaced Google OAuth with Robot Wealth API keys. This file is
+#' sourced live from master, so it has to work with either version.
+rwrtools_uses_api_key <- function(version = utils::packageVersion("rwRtools")) {
+  as.package_version(version) >= "1.0.0"
+}
+
+#' Load all stat-arb datasets from the Lab
 #'
 #' Returns a named list with spreads, prices (with forward returns),
 #' acquisitions, and short borrow data.
+#'
+#' With rwRtools 1.0 or later, authentication is by Robot Wealth API key (see
+#' ?rwRtools::rwlab_data_auth) and `local_json_path` is ignored. With 0.1.x it
+#' is Google auth: OAuth through rwlab_data_auth(), or a service-account JSON
+#' when `local_json_path` is given.
 load_statarb_data <- function(pod = "EquityFactors",
                               short_borrow_years = 2020:2026,
                               auth_method = c("auto", "colab", "local"),
@@ -59,9 +72,15 @@ load_statarb_data <- function(pod = "EquityFactors",
  if (auth_method == "colab" || (auth_method == "auto" && exists("rwlab_data_auth"))) {
     rwRtools::rwlab_data_auth()
   } else if (!is.null(local_json_path)) {
-    googleCloudStorageR::gcs_auth(json_file = local_json_path)
+    if (rwrtools_uses_api_key()) {
+      message("load_statarb_data(): `local_json_path` is not used with rwRtools 1.0 or later. ",
+              "Authentication is by Robot Wealth API key.")
+    } else {
+      googleCloudStorageR::gcs_auth(json_file = local_json_path)
+    }
   }
-  # else: assume gcloud ADC is already configured
+  # else: rwRtools 1.0 getters find the API key themselves; 0.1.x assumes
+  # gcloud ADC is already configured
 
   # Load core datasets
   spreads <- rwRtools::load_lab_object(pod = pod, object = "statarb/spreads.feather")
